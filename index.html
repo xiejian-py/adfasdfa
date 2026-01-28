@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>MasAi 轻松手 - 话术大师 (Pro)</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="format-detection" content="telephone=no">
+ 
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/diff_match_patch/20121119/diff_match_patch.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script type="module">
+        // Fix: Use explicit minified file for better browser ESM support
+        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.16.0/dist/transformers.min.js';
+        // 允许加载远程模型
+        env.allowLocalModels = false;
+        // 挂载到 window 以便 Vue 使用
+        window.pipeline = pipeline;
+    </script>
+ 
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+ 
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Noto Sans SC"', 'Inter', 'system-ui', 'sans-serif'], mono: ['ui-monospace', 'monospace'] },
+                    colors: { masai: { primary: '#4f46e5', secondary: '#7c3aed', accent: '#e11d48', success: '#059669', lightBase: '#f8fafc', darkBase: '#0f172a' } },
+                    animation: { 'aurora': 'aurora 40s linear infinite', 'success-pop': 'pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards', 'ripple': 'ripple 1.5s linear infinite', 'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite' },
+                    keyframes: {
+                        aurora: { '0%, 100%': { backgroundPosition: '0% 50%' }, '50%': { backgroundPosition: '100% 50%' } },
+                        pop: { '0%': { transform: 'scale(0.95)', opacity: '0' }, '100%': { transform: 'scale(1)', opacity: '1' } },
+                        ripple: { '0%': { transform: 'scale(1)', opacity: '0.5' }, '100%': { transform: 'scale(1.6)', opacity: '0' } }
+                    }
+                }
+            }
+        }
+    </script>
+ 
+    <style>
+        body { font-family: 'Noto Sans SC', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; transition: background-color 0.3s ease; user-select: none; }
+        .aurora-bg-light { position: fixed; inset: 0; z-index: -1; background: radial-gradient(at 0% 0%, hsla(243, 75%, 98%, 1) 0, transparent 50%), radial-gradient(at 100% 0%, hsla(281, 72%, 98%, 1) 0, transparent 50%), radial-gradient(at 50% 100%, hsla(210, 86%, 98%, 1) 0, transparent 50%); background-color: #f1f5f9; background-size: 180% 180%; animation: aurora 40s ease infinite alternate; }
+        .glass-panel { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); transition: all 0.3s ease; }
+        .light .glass-panel { background: rgba(255, 255, 255, 0.85); border: 1px solid rgba(255, 255, 255, 0.9); box-shadow: 0 2px 4px -1px rgba(0,0,0,0.05); }
+        .bottom-sheet { backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 -4px 30px rgba(0,0,0,0.15); }
+        .light .bottom-sheet { background: rgba(255, 255, 255, 0.98); border-top: 1px solid #e2e8f0; }
+        .blur-active { filter: blur(8px); user-select: none; }
+        .blur-transition { transition: filter 0.3s ease; }
+        .principle-text { color: #d946ef; font-weight: 700; }
+        .system-alert-banner { position: fixed; top: 0; left: 0; width: 100%; z-index: 100; padding: 12px; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; animation: slideDown 0.3s ease-out; }
+        .alert-error { background-color: #ef4444; color: white; }
+        .alert-warning { background-color: #f59e0b; color: white; }
+        .wechat-guide-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 9999; display: flex; flex-direction: column; align-items: flex-end; padding: 20px; color: white; }
+        .arrow-up-right { width: 60px; margin-right: 20px; margin-bottom: 10px; animation: float 1.5s ease-in-out infinite; }
+        .no-touch-action { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+        @keyframes slideDown { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+        @keyframes float { 0%, 100% { transform: translateY(0) rotate(20deg); } 50% { transform: translateY(-10px) rotate(20deg); } }
+          
+        .custom-select {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-position: right 0.2rem center;
+            background-repeat: no-repeat;
+            background-size: 1.25em 1.25em;
+            padding-right: 1.5rem;
+        }
+
+        /* 考核结果对比样式 */
+        .diff-equal { color: #16a34a; } /* 绿色 - 读对 */
+        .diff-del { color: #ef4444; text-decoration: line-through; opacity: 0.6; font-size: 0.9em; } /* 红色删除线 - 漏读/错读 */
+        .diff-ins { background-color: #fef08a; color: #854d0e; border-radius: 2px; padding: 0 1px; } /* 黄色背景 - 多读 */
+        
+        /* 适配底部安全区 */
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
+
+        /* 状态指示灯 */
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; }
+        .status-dot.loading { background-color: #fbbf24; animation: pulse 1s infinite; }
+        .status-dot.ready { background-color: #22c55e; }
+        .status-dot.error { background-color: #ef4444; }
+    </style>
+</head>
+<body class="light">
+ 
+<div id="app" class="h-full min-h-screen relative flex flex-col transition-colors duration-300">
+    <div class="aurora-bg-light transition-opacity duration-500"></div>
+ 
+    <div v-if="hasSystemErrors" class="system-alert-banner" :class="activeSystemError.type === 'error' ? 'alert-error' : 'alert-warning'">
+        <i class="fa-solid" :class="activeSystemError.icon"></i>
+        <span>{{ activeSystemError.msg }}</span>
+        <button v-if="activeSystemError.action" @click="activeSystemError.action()" class="ml-2 px-3 py-1 bg-white/20 rounded hover:bg-white/30 text-xs transition">{{ activeSystemError.actionLabel }}</button>
+    </div>
+ 
+    <div v-if="showBrowserGuide" class="wechat-guide-overlay" @click="showBrowserGuide = false">
+        <i class="fa-solid fa-arrow-up-long text-6xl arrow-up-right"></i>
+        <div class="text-right mr-4 mt-2">
+            <h3 class="text-xl font-bold mb-2">当前浏览器不支持语音</h3>
+            <p class="text-sm opacity-90 mb-1">为了保证录音和AI评分功能正常</p>
+            <p class="text-sm opacity-90 text-yellow-300 font-bold">请点击右上角 <i class="fa-solid fa-ellipsis"></i></p>
+            <p class="text-sm opacity-90">选择“在浏览器打开”</p>
+            <div class="mt-2 text-xs opacity-75 border-t border-white/20 pt-2 text-right font-mono">
+                检测到: {{ browserName }}
+            </div>
+            <div class="mt-4 text-xs opacity-75 pt-1 text-right">
+                推荐: <i class="fa-brands fa-chrome"></i> Chrome / Edge / 系统自带
+            </div>
+        </div>
+    </div>
+ 
+    <div v-if="isRecording" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-[2px] pointer-events-none transition-opacity duration-200">
+        <div class="bg-black/75 backdrop-blur-md rounded-2xl p-6 flex flex-col items-center justify-center w-40 h-40 animate-success-pop shadow-2xl">
+            <div class="text-white text-4xl mb-3 animate-pulse">
+                <i class="fa-solid" :class="isTextMode ? 'fa-book-open' : 'fa-microphone-lines'"></i>
+            </div>
+            <p class="text-white font-bold text-base tracking-widest">{{ isTextMode ? '背诵中' : '正在录音' }}</p>
+            <p class="text-gray-400 text-[10px] mt-1.5 font-medium">松开 结束</p>
+        </div>
+    </div>
+
+    <div v-if="aiStatus === 'loading'" class="fixed bottom-4 left-4 z-10 flex items-center gap-2 px-3 py-1.5 bg-black/70 backdrop-blur rounded-full shadow-lg pointer-events-none transition-opacity duration-500 opacity-60">
+        <div class="w-2 h-2 bg-yellow-400 rounded-full animate-pulse"></div>
+        <span class="text-[10px] text-white">AI模型加载中...</span>
+    </div>
+    <div v-else-if="aiStatus === 'ready'" class="fixed bottom-4 left-4 z-10 flex items-center gap-2 px-3 py-1.5 bg-green-600/20 border border-green-500/30 backdrop-blur rounded-full shadow-lg pointer-events-none transition-opacity duration-1000 opacity-0">
+        <div class="w-2 h-2 bg-green-500 rounded-full"></div>
+        <span class="text-[10px] text-green-700">AI就绪</span>
+    </div>
+ 
+    <div v-if="!currentUser && !showAdminPanel" class="flex flex-col items-center justify-center min-h-screen p-6 animate-success-pop relative">
+        <div class="absolute top-6 right-6 flex gap-3">
+            <button @click="showBackup = true" class="p-3 rounded-full transition-all active:scale-95 glass-panel text-slate-600 relative">
+                <i class="fa-solid fa-gear text-lg"></i>
+                <span v-if="isTextMode" class="absolute top-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></span>
+            </button>
+        </div>
+          
+        <div class="glass-panel p-8 rounded-3xl w-full max-w-md text-center shadow-xl">
+            <div class="mb-6 flex justify-center">
+                <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-masai-primary to-masai-secondary flex items-center justify-center shadow-lg transform rotate-3">
+                    <i class="fa-solid fa-hands-holding-circle text-4xl text-white"></i>
+                </div>
+            </div>
+            <h1 class="text-3xl font-extrabold mb-2 tracking-tight text-slate-800">MasAi 轻松手</h1>
+            <p class="text-xs font-medium tracking-widest uppercase mb-8 opacity-60 text-slate-500">AI 赋能 · 舒缓入微 · 心法合一</p>
+              
+            <div class="mb-6 relative group text-left">
+                <label class="text-xs font-bold ml-1 mb-1 block text-slate-500">授权账号</label>
+                <div class="relative">
+                    <i class="fa-solid fa-key absolute left-4 top-3.5 transition-colors text-slate-400"></i>
+                    <input type="text" v-model="inputVipCode" placeholder="请输入6位授权码" class="w-full rounded-xl py-3 pl-10 pr-4 font-mono text-center tracking-wider outline-none transition-all border uppercase bg-white border-slate-200 text-slate-800 focus:border-masai-primary focus:bg-white">
+                </div>
+            </div>
+              
+            <button @click="login" class="w-full bg-gradient-to-r from-masai-primary to-masai-secondary hover:brightness-110 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transform transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed mb-4 flex items-center justify-center gap-2">
+                <span>激活并进入</span> <i class="fa-solid fa-arrow-right text-xs"></i>
+            </button>
+            <p v-if="loginError" class="mb-2 text-masai-accent text-sm font-medium animate-bounce">{{ loginError }}</p>
+        </div>
+        <div class="absolute bottom-6 text-[10px] uppercase tracking-widest opacity-40 text-slate-600">MasAi Learning System v10.22 (Pro)</div>
+    </div>
+      
+    <div v-if="showAdminPanel" class="min-h-screen p-4 pt-10">
+        <div class="glass-panel rounded-xl p-6 max-w-2xl mx-auto bg-white">
+            <div class="flex justify-between items-center mb-6 border-b border-gray-200 pb-4">
+                <h2 class="text-xl font-bold text-slate-800">管理员控制台</h2>
+                <button @click="showAdminPanel = false" class="text-gray-500 hover:text-red-500">关闭</button>
+            </div>
+              
+            <div class="mb-8 border-b border-gray-200 pb-6">
+                <h3 class="font-bold mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-users-viewfinder text-masai-primary"></i> 学员数据分析
+                </h3>
+                <div class="flex flex-col gap-3">
+                    <textarea v-model="adminImportData" placeholder="在此处粘贴学员发来的备份乱码..." class="w-full h-20 rounded-lg p-3 text-xs font-mono border bg-white text-black border-gray-300"></textarea>
+                    <button @click="adminParseStudentData" class="bg-masai-primary hover:bg-masai-secondary text-white py-2 rounded-lg font-bold text-sm shadow-md transition-all">解析并添加学员</button>
+                </div>
+                  
+                <div v-if="adminRoster.length > 0" class="mt-4">
+                    <h4 class="text-xs font-bold opacity-60 mb-2 uppercase tracking-wider">已追踪学员 ({{adminRoster.length}})</h4>
+                    <div class="max-h-60 overflow-y-auto rounded-lg border border-gray-200 bg-slate-50">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-gray-100 text-gray-600">
+                                <tr>
+                                    <th class="p-3">账号</th>
+                                    <th class="p-3">进度</th>
+                                    <th class="p-3">最后活跃</th>
+                                    <th class="p-3 text-right">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="(student, idx) in adminRoster" :key="idx" class="border-t border-gray-200">
+                                    <td class="p-3 font-mono">{{ student.user }}</td>
+                                    <td class="p-3">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-16 h-2 rounded-full bg-gray-200 overflow-hidden">
+                                                <div class="h-full bg-green-500" :style="{width: student.progress + '%'}"></div>
+                                            </div>
+                                            <span class="text-xs opacity-70">{{ student.progress }}%</span>
+                                        </div>
+                                    </td>
+                                    <td class="p-3 text-xs opacity-70">{{ new Date(student.date).toLocaleDateString() }}</td>
+                                    <td class="p-3 text-right">
+                                        <button @click="removeStudent(idx)" class="text-red-400 hover:text-red-600 text-xs"><i class="fa-solid fa-trash"></i></button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <h3 class="font-bold mb-2">重置账号有效期</h3>
+                 <div class="flex gap-2">
+                    <input v-model="resetTargetCode" placeholder="输入要重置的授权码" class="border p-2 rounded text-sm w-full bg-white text-black border-gray-300">
+                    <button @click="resetCodeStatus" class="bg-red-500 text-white px-4 py-2 rounded text-sm whitespace-nowrap">重置</button>
+                 </div>
+            </div>
+        </div>
+    </div>
+ 
+    <div v-else-if="currentUser" class="flex flex-col h-screen overflow-hidden">
+        <header class="glass-panel z-20 px-5 py-4 rounded-b-3xl shrink-0 relative shadow-sm transition-colors" :style="hasSystemErrors ? 'margin-top: 40px;' : ''">
+            <div class="flex justify-between items-start mb-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-masai-primary to-masai-secondary flex items-center justify-center shadow text-white">
+                        <i class="fa-solid fa-robot text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 @click="handleAdminTap" class="font-bold text-lg leading-none tracking-tight cursor-pointer select-none active:scale-95 transition-transform text-slate-800">MasAi 轻松手</h2>
+                        <div class="flex items-center gap-1 mt-1 opacity-70">
+                            <i class="fa-solid fa-graduation-cap text-[10px]"></i>
+                            <span class="text-[10px] font-medium" v-if="daysRemaining >= 0">有效期剩余: {{ daysRemaining }} 天</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col items-end gap-1.5">
+                      <div class="flex items-center gap-2 bg-white/80 px-2.5 py-1.5 rounded-full border border-slate-100 shadow-sm backdrop-blur-md transition-all duration-500">
+                        <div class="flex items-center gap-1.5 border-r border-slate-200 pr-2">
+                            <div class="status-dot" :class="aiStatus === 'ready' ? 'ready' : (aiStatus === 'loading' ? 'loading' : 'error')"></div>
+                            <span class="text-[10px] font-bold text-slate-600">语义</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <div class="status-dot" :class="hasAsrSupport ? 'ready' : 'error'"></div>
+                            <span class="text-[10px] font-bold text-slate-600">语音</span>
+                        </div>
+                      </div>
+                </div>
+            </div>
+            
+            <div class="relative mt-1 px-1">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1.5">
+                    <div class="flex gap-2">
+                         <div class="relative">
+                            <select v-model="filterMode" class="custom-select h-6 pl-2 pr-5 text-[10px] rounded-full border font-bold outline-none bg-white text-indigo-600 border-indigo-100">
+                                <option value="all">全部</option>
+                                <option value="0">未开始</option>
+                                <option value="1-4">练习中</option>
+                                <option value="5">已通关</option>
+                            </select>
+                         </div>
+                         <button @click="showBackup = true" class="w-6 h-6 rounded-full flex items-center justify-center bg-white border border-slate-200 text-slate-500">
+                            <i class="fa-solid fa-gear text-[10px]"></i>
+                         </button>
+                    </div>
+                    <span class="text-slate-900">{{ totalMastered }} <span class="opacity-50">/ {{ totalTestableItems }}</span></span>
+                </div>
+                <div class="h-2 w-full rounded-full overflow-hidden bg-slate-100">
+                    <div class="h-full rounded-full bg-gradient-to-r from-masai-primary to-masai-secondary transition-all duration-500 ease-out relative" :style="{ width: progressPercentage + '%' }">
+                         <div class="progress-bar-shine"></div>
+                    </div>
+                </div>
+            </div>
+        </header>
+ 
+        <div class="flex-1 overflow-y-auto p-4 space-y-3 pb-32">
+            <template v-for="node in filteredData" :key="node.id">
+                <node-item :node="node" :level="1" :dark="false" @start-test="openTestModal"></node-item>
+            </template>
+            <div v-if="filteredData.length === 0" class="text-center py-10 opacity-50 text-sm">没有找到符合条件的内容</div>
+            <div class="h-8"></div>
+        </div>
+ 
+        <transition name="fade">
+        <div v-if="currentTestNode" class="fixed inset-0 z-50 flex items-end justify-center">
+            <div class="absolute inset-0 backdrop-blur-sm transition-opacity bg-slate-900/20"
+                 @click="closeTestModal"></div>
+             
+            <div class="bottom-sheet w-full max-w-lg rounded-t-[2rem] relative z-10 animate-slide-up flex flex-col max-h-[92vh] overflow-hidden">
+                <div class="w-full flex justify-center pt-3 pb-1 shrink-0" @click="closeTestModal">
+                      <div class="w-12 h-1.5 rounded-full opacity-20 bg-black"></div>
+                </div>
+ 
+                <div class="px-6 pb-2 shrink-0">
+                      <div class="flex justify-between items-center mb-4">
+                        <div>
+                            <h3 class="text-xl font-bold tracking-tight text-slate-900">考核模式</h3>
+                            <div class="flex items-center gap-2 mt-1">
+                                <span class="text-xs text-slate-500">当前句通关进度:</span>
+                                <div class="flex gap-1">
+                                    <div v-for="n in 5" :key="n" class="w-2 h-2 rounded-full transition-all duration-300" :class="n <= getPassCount(currentTestNode.id) ? 'bg-masai-success' : 'bg-slate-200'"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-if="getPassCount(currentTestNode.id) >= 5" class="px-3 py-1 rounded-full bg-masai-success/10 border border-masai-success/20 text-masai-success text-xs font-bold flex items-center gap-1">
+                            <i class="fa-solid fa-check-circle"></i> 已掌握
+                        </div>
+                    </div>
+                </div>
+ 
+                <div class="flex-1 overflow-y-auto px-6 mb-2">
+                    <div class="p-6 rounded-2xl flex flex-col justify-center relative group border transition-colors h-full min-h-[50vh] cursor-pointer bg-slate-50 border-slate-200"
+                         @click="toggleReveal">
+                          
+                        <div v-if="currentTestNode.context" class="mb-4 pb-4 border-b border-dashed blur-transition" :class="['border-slate-200', isRecording ? 'opacity-30 blur-[2px]' : 'opacity-100']">
+                            <div class="flex items-center gap-2 mb-1 opacity-70">
+                                 <i class="fa-solid fa-circle-info text-xs"></i>
+                                 <span class="text-xs font-bold uppercase">情境与心法</span>
+                            </div>
+                            <p class="text-sm italic leading-relaxed opacity-90 text-slate-600" v-html="formatContextText(currentTestNode.context)"></p>
+                        </div>
+                          
+                        <div class="relative w-full flex-1 flex flex-col justify-center">
+                            <p class="text-lg leading-relaxed text-center font-medium whitespace-pre-wrap transition-all duration-300"
+                               :class="['text-slate-800', !isRevealed ? 'blur-active opacity-60' : 'opacity-100']">
+                                {{ currentTestNode.content }}
+                            </p>
+                             
+                            <div v-if="!isRevealed" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <span class="text-xs font-bold uppercase tracking-widest opacity-30 text-black">点击查看/隐藏</span>
+                            </div>
+                        </div>
+                          
+                        <div v-if="lastResult" class="absolute inset-0 z-30 bg-white flex flex-col overflow-hidden rounded-2xl" @click.stop>
+                            <div class="shrink-0 px-5 py-3 border-b border-gray-100 bg-slate-50 flex items-center justify-between shadow-sm z-20">
+                                <div class="flex items-center gap-3">
+                                    <div class="text-3xl animate-bounce">{{ lastResult.icon }}</div>
+                                    <div>
+                                        <div class="font-bold text-lg leading-none flex items-center gap-2" :class="lastResult.success ? 'text-masai-success' : 'text-masai-accent'">
+                                            {{ lastResult.msg }}
+                                            <span v-if="lastResult.semanticScore !== undefined && lastResult.semanticScore > 0" class="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 border font-normal">
+                                                AI相似度: {{ lastResult.semanticScore }}%
+                                            </span>
+                                        </div>
+                                        <div v-if="lastResult.accuracy !== undefined" class="text-xs text-slate-500 font-mono mt-1">
+                                            字面准确率: {{ lastResult.accuracy }}%
+                                        </div>
+                                    </div>
+                                </div>
+                                <button v-if="isTextMode && !lastResult.success" @click.stop="manualPass" class="px-3 py-1.5 rounded-full text-xs font-bold bg-masai-success text-white">背过了</button>
+                            </div>
+
+                            <div class="flex-1 overflow-y-auto px-5 py-4 bg-white relative w-full scroll-smooth">
+                                <div class="text-xs uppercase tracking-wider text-slate-400 font-bold mb-3 sticky top-0 bg-white/95 backdrop-blur-sm py-1 z-10 w-full border-b border-slate-50">复盘对照</div>
+                                <p class="leading-relaxed font-medium text-slate-800 break-all whitespace-pre-wrap pb-4" 
+                                   :class="getAdaptiveTextClass(currentTestNode?.content?.length || 0)"
+                                   v-html="lastResult.diffHtml || lastResult.userText">
+                                </p>
+                            </div>
+
+                            <div class="shrink-0 py-2 bg-slate-50 border-t border-slate-100 text-center z-20 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                                <div class="flex justify-center gap-4 mb-1 text-xs text-slate-500 font-medium">
+                                    <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-green-600"></span> 读对</span>
+                                    <span class="flex items-center gap-1.5"><span class="text-red-500 line-through decoration-2 opacity-70">漏/错</span></span>
+                                    <span class="flex items-center gap-1.5"><span class="bg-yellow-300 w-2 h-2 rounded-sm border border-yellow-400"></span> 多读</span>
+                                </div>
+                                <div class="text-[10px] text-slate-400 animate-pulse font-bold tracking-widest">( 按住下方按钮即可重试 )</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+ 
+                <div class="shrink-0 px-6 pt-3 pb-safe bg-white/80 backdrop-blur-md border-t border-slate-200">
+                    <div class="flex items-center justify-center mb-4">
+                        <button 
+                            @mousedown.prevent="startRecording"
+                            @touchstart.prevent="startRecording"
+                            @mouseup.prevent="stopRecording"
+                            @touchend.prevent="stopRecording"
+                            class="w-full h-12 rounded-lg flex items-center justify-center shadow-sm border border-gray-200 font-bold tracking-widest transition-all duration-100 active:scale-[0.99] active:bg-gray-200 no-touch-action select-none"
+                            :class="[
+                                isRecording ? 'bg-gray-200 text-slate-800 border-gray-300 shadow-inner' : 'bg-white text-slate-800 hover:bg-gray-50'
+                            ]">
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid" :class="isRecording ? 'fa-microphone-lines animate-pulse' : (isTextMode ? 'fa-book-open' : 'fa-microphone')"></i>
+                                {{ isRecording ? '松开 结束' : (isTextMode ? '按住 背诵' : '按住 说话') }}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+ 
+            </div>
+        </div>
+        </transition>
+ 
+        <div v-if="showBackup" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-6">
+            <div class="glass-panel w-full max-w-md rounded-2xl p-6 border-t border-white/20 shadow-2xl bg-white">
+                <h3 class="text-xl font-bold mb-4 text-slate-800">数据备份</h3>
+                <p class="text-xs mb-3 text-slate-500">复制下方乱码保存，或粘贴乱码恢复。</p>
+                <textarea v-model="backupData" class="w-full h-32 rounded-xl p-3 text-xs font-mono mb-6 border bg-slate-50 border-slate-200 text-slate-800"></textarea>
+                <div class="flex gap-3">
+                    <button @click="generateBackup" class="flex-1 bg-masai-primary text-white py-2.5 rounded-lg font-bold">生成备份</button>
+                    <button @click="restoreBackup" class="flex-1 bg-slate-500 text-white py-2.5 rounded-lg font-bold">恢复数据</button>
+                </div>
+                <button @click="showBackup = false" class="w-full mt-4 py-2 text-sm opacity-60">关闭窗口</button>
+            </div>
+        </div>
+    </div>
+</div>
+ 
+<template id="node-item-template">
+    <div :class="isHeader ? 'mb-2' : 'mb-3'">
+        <div class="flex items-stretch group">
+            <div class="flex-1 min-w-0">
+                <div @click="handleClick" class="relative overflow-hidden transition-all duration-200 rounded-lg" :class="nodeClass">
+                    <div class="relative z-10">
+                        <div v-if="isHeader">
+                            <div v-if="level === 1" class="flex justify-between items-center py-3 px-4 bg-masai-primary">
+                                <h3 class="text-[16px] font-bold tracking-tight flex items-center gap-3 text-white"><span class="font-mono text-xs opacity-70 font-normal">{{ numberedPart }}</span><span>{{ textPart }}</span></h3><i :class="expanded ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-sm opacity-70 text-white"></i>
+                            </div>
+                            <div v-else-if="level === 2" class="flex justify-between items-center py-2 px-3 bg-slate-100">
+                                <h4 class="text-[15px] font-bold tracking-normal flex items-center gap-2 text-slate-800"><span class="font-mono text-xs opacity-50 font-normal">{{ numberedPart }}</span><span>{{ textPart }}</span></h4><i :class="expanded ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-xs opacity-40"></i>
+                            </div>
+                            <div v-else-if="level === 3" class="flex justify-between items-center py-1.5 px-3">
+                                <h5 class="text-[14px] font-medium tracking-normal flex items-center gap-2 text-slate-600"><span class="font-mono text-[10px] opacity-40 font-normal">{{ numberedPart }}</span><span>{{ textPart }}</span></h5><i :class="expanded ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-[10px] opacity-30"></i>
+                            </div>
+                             <div v-else class="flex justify-between items-center py-1 px-3">
+                                <h6 class="text-[13px] font-normal opacity-90 flex items-center gap-1.5 text-slate-500"><span class="font-light text-[10px] opacity-40 font-mono">{{ numberedPart }}</span><span>{{ textPart }}</span></h6><i :class="expanded ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'" class="text-[10px] opacity-30"></i>
+                            </div>
+                        </div>
+                        <div v-else class="flex flex-col gap-1 cursor-pointer hover:bg-slate-50/50 p-1 rounded">
+                             <div class="flex justify-between items-start py-2 px-3 bg-white border border-gray-100 rounded-lg shadow-sm hover:border-masai-primary transition-colors">
+                                <div class="text-[14px] text-slate-700 font-medium leading-relaxed">{{ textPart }}</div>
+                                <div class="flex gap-1 pt-1 shrink-0">
+                                   <div v-for="i in 5" :key="i" class="w-1.5 h-1.5 rounded-full" 
+                                        :class="i <= (node.passCount || 0) ? 'bg-masai-success' : 'bg-slate-200'">
+                                   </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div v-if="isHeader && expanded" class="ml-4 pl-2 border-l-2 border-slate-100 mt-2 space-y-2">
+            <node-item 
+                v-for="child in node.children" 
+                :key="child.id" 
+                :node="child" 
+                :level="level + 1"
+                @start-test="$emit('start-test', $event)">
+            </node-item>
+        </div>
+    </div>
+</template>
+
+<script>
+const { createApp, ref, computed, onMounted } = Vue;
+
+const NodeItem = {
+    template: '#node-item-template',
+    props: ['node', 'level'],
+    emits: ['start-test'],
+    setup(props, { emit }) {
+        const expanded = ref(true);
+        const isHeader = computed(() => props.node.children && props.node.children.length > 0);
+        
+        // Parse "1. Title" into "1." and "Title"
+        const parseTitle = () => {
+            const text = props.node.content || "";
+            const match = text.match(/^([\d\.]+)\s*(.*)/);
+            if (match) return { num: match[1], txt: match[2] };
+            return { num: "", txt: text };
+        };
+        
+        const numberedPart = computed(() => parseTitle().num);
+        const textPart = computed(() => parseTitle().txt);
+
+        const nodeClass = computed(() => {
+            return isHeader.value ? 'cursor-pointer' : '';
+        });
+
+        const handleClick = () => {
+            if (isHeader.value) {
+                expanded.value = !expanded.value;
+            } else {
+                emit('start-test', props.node);
+            }
+        };
+
+        return { expanded, isHeader, nodeClass, numberedPart, textPart, handleClick };
+    }
+};
+
+createApp({
+    components: { NodeItem },
+    setup() {
+        const inputVipCode = ref('');
+        const currentUser = ref(null);
+        const showAdminPanel = ref(false);
+        const isRecording = ref(false);
+        const isTextMode = ref(false);
+        const aiStatus = ref('ready'); // Simulated
+        const loginError = ref('');
+        const daysRemaining = ref(30);
+        const hasAsrSupport = ref(true);
+        const filterMode = ref('all');
+        const showBackup = ref(false);
+        const backupData = ref('');
+        const browserName = ref('Chrome');
+        const showBrowserGuide = ref(false);
+        const hasSystemErrors = ref(false);
+        const activeSystemError = ref({});
+        const adminImportData = ref('');
+        const adminRoster = ref([]);
+        const resetTargetCode = ref('');
+        
+        // Test Mode State
+        const currentTestNode = ref(null);
+        const isRevealed = ref(false);
+        const lastResult = ref(null);
+
+        // Mock Data
+        const data = ref([
+            {
+                id: 1, content: "第一章：基础接待", children: [
+                    { id: 11, content: "1.1 欢迎顾客", children: [
+                        { id: 111, content: "您好，欢迎光临MasAi，请问有什么可以帮您？", context: "初次见面，面带微笑，眼神接触", passCount: 0 },
+                        { id: 112, content: "这边请，请先换鞋。", context: "引导顾客，手势自然", passCount: 2 }
+                    ]},
+                    { id: 12, content: "1.2 询问需求", children: [
+                        { id: 121, content: "请问您今天主要是想放松哪里呢？肩颈还是腰部？", context: "询问痛点，专业关怀", passCount: 5 }
+                    ]}
+                ]
+            }
+        ]);
+
+        const filteredData = computed(() => {
+            // Simplified filter logic for demo
+            if (filterMode.value === 'all') return data.value;
+            return data.value;
+        });
+
+        const totalMastered = computed(() => 2); // Mock
+        const totalTestableItems = computed(() => 10); // Mock
+        const progressPercentage = computed(() => 20); // Mock
+
+        const login = () => {
+            if (inputVipCode.value === 'ADMIN') {
+                showAdminPanel.value = true;
+                return;
+            }
+            if (inputVipCode.value.length < 4) {
+                loginError.value = "授权码格式错误";
+                return;
+            }
+            currentUser.value = { id: 'user_01', name: '学员' };
+        };
+
+        const handleAdminTap = () => {
+            // Secret tap area
+        };
+
+        const startRecording = () => {
+            isRecording.value = true;
+            setTimeout(() => {
+                // Auto stop for demo if holding too long
+                if(isRecording.value) stopRecording();
+            }, 3000);
+        };
+
+        const stopRecording = () => {
+            isRecording.value = false;
+            // Mock Result
+            lastResult.value = {
+                success: Math.random() > 0.5,
+                msg: Math.random() > 0.5 ? "完美匹配" : "继续加油",
+                icon: Math.random() > 0.5 ? "🎉" : "💪",
+                accuracy: 95,
+                semanticScore: 98,
+                userText: "您好，欢迎光临...",
+                diffHtml: "您好，<span class='diff-equal'>欢迎光临</span>MasAi..."
+            };
+            if (lastResult.value.success && currentTestNode.value) {
+                if (currentTestNode.value.passCount === undefined) currentTestNode.value.passCount = 0;
+                currentTestNode.value.passCount++;
+            }
+        };
+
+        const openTestModal = (node) => {
+            currentTestNode.value = node;
+            isRevealed.value = false;
+            lastResult.value = null;
+        };
+
+        const closeTestModal = () => {
+            currentTestNode.value = null;
+        };
+
+        const toggleReveal = () => {
+            isRevealed.value = !isRevealed.value;
+        };
+        
+        const manualPass = () => {
+             if (currentTestNode.value) {
+                if (currentTestNode.value.passCount === undefined) currentTestNode.value.passCount = 0;
+                currentTestNode.value.passCount++;
+                lastResult.value = { success: true, msg: "手动通过", icon: "✅" };
+            }
+        };
+
+        const getPassCount = (id) => {
+             // Simple lookup for demo
+             const findNode = (nodes) => {
+                 for (let n of nodes) {
+                     if (n.id === id) return n.passCount || 0;
+                     if (n.children) {
+                         const found = findNode(n.children);
+                         if (found !== undefined) return found;
+                     }
+                 }
+                 return 0;
+             };
+             return findNode(data.value);
+        };
+
+        const formatContextText = (text) => text;
+        const getAdaptiveTextClass = (len) => len > 50 ? 'text-xs' : 'text-sm';
+        
+        // Admin mocks
+        const adminParseStudentData = () => { alert('Demo only'); };
+        const removeStudent = (idx) => { adminRoster.value.splice(idx, 1); };
+        const resetCodeStatus = () => { alert('Reset sent'); };
+        const generateBackup = () => { backupData.value = "MOCK_BACKUP_DATA_X8S7..."; };
+        const restoreBackup = () => { alert('Restored'); showBackup.value = false; };
+
+        return {
+            inputVipCode, currentUser, showAdminPanel, isRecording, isTextMode, aiStatus,
+            loginError, daysRemaining, hasAsrSupport, filterMode, showBackup, backupData,
+            browserName, showBrowserGuide, hasSystemErrors, activeSystemError,
+            adminImportData, adminRoster, resetTargetCode, currentTestNode, isRevealed, lastResult,
+            data, filteredData, totalMastered, totalTestableItems, progressPercentage,
+            login, startRecording, stopRecording, openTestModal, closeTestModal, toggleReveal,
+            manualPass, handleAdminTap, adminParseStudentData, removeStudent, resetCodeStatus,
+            generateBackup, restoreBackup, getPassCount, formatContextText, getAdaptiveTextClass
+        };
+    }
+}).mount('#app');
+</script>
+</body>
+</html>
